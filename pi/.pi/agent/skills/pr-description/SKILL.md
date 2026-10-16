@@ -1,34 +1,34 @@
 ---
 name: pr-description
-description: Generates a succinct, straight-to-the-point PR description summarizing all changes in the current working branch compared to the main branch. Use when asked to write, draft, or generate a pull request (PR) description, PR summary, or changelog for the current branch.
+description: Generates a succinct, straight-to-the-point PR description summarizing all changes in the current working branch compared to its base branch (prefer the previously checked-out branch). Use when asked to write, draft, or generate a pull request (PR) description, PR summary, or changelog for the current branch.
 ---
 
 # PR Description Generator
 
-Generates a concise pull request description from the diff between the current branch and the repository's main branch.
+Generates a concise pull request description from the diff between the current branch and its likely base branch. In rolling development, a feature branch may be based on the previous feature branch rather than `main`, so prefer that branch when available and further ahead.
 
 ## Steps
 
-1. **Detect the base branch.** Try, in order, `main`, `master`, `develop`, `preprod`. Confirm it exists:
-
-   ```bash
-   git rev-parse --verify main 2>/dev/null || git rev-parse --verify master 2>/dev/null || git rev-parse --verify develop 2>/dev/null || git rev-parse --verify preprod 2>/dev/null
-   ```
-
-   If none exist locally, check remote branches (`git branch -r`) and use the remote-tracking equivalent (e.g. `origin/main`).
-
-2. **Detect the current branch:**
+1. **Detect the current branch:**
 
    ```bash
    git rev-parse --abbrev-ref HEAD
    ```
 
-   If the current branch IS the base branch, stop and tell the user there's nothing to compare (they're on the base branch).
+2. **Detect the base branch, preferring the previously checked-out branch.** First try the prior checkout from Git's branch-switch history:
+
+   ```bash
+   git rev-parse --abbrev-ref '@{-1}'
+   ```
+
+   Use it if it resolves to an existing branch and is not the current branch. This is the preferred base for rolling development, where the current feature branch may have been created from the previous feature branch. If it is unavailable, unresolved, or not a branch, fall back to the first existing candidate in this order: `main`, `master`, `develop`, `preprod`. Check local branches first, then remote-tracking branches (`git branch -r`) and use the matching remote ref (e.g. `origin/main`).
+
+   Record the selected ref as `<base>` and use it consistently in the remaining steps. If the current branch IS `<base>`, stop and tell the user there's nothing to compare (they're on the base branch).
 
 3. **Get the merge-base** to diff only against branch-specific changes, not unrelated upstream history:
 
    ```bash
-   git merge-base main HEAD
+   git merge-base <base> HEAD
    ```
 
 4. **Gather the changes:**
