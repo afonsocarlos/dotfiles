@@ -7,6 +7,18 @@ In Pi’s prompt, press **Alt+Space** to start the default microphone and **Alt+
 - **`/dictation review`** switches back. **`/dictation model`** picks a destination for this session. By default the extension follows the active provider, not the active chat model. It asks before using a different provider.
 - **Esc** (or **`/dictation cancel`**) cancels recording or pending transcription without inserting anything further. Text already inserted in Live stays editable. Outside dictation, Esc keeps its normal Pi behavior.
 
+## Dictating numbered lists
+
+Say **“Number one, buy bread, two, buy milk, three, buy eggs”** to insert:
+
+```text
+1. buy bread,
+2. buy milk,
+3. buy eggs
+```
+
+Pause briefly after each number. In Live, start with **“number one,”** so the first item can be formatted immediately; the next item can arrive in a later clip. Both modes preserve the wording and punctuation inside each item. Formatting runs locally without an extra model call.
+
 ## Dictating file references
 
 Say **“open the Pi settings dot JSON file”** or **“open tilde slash dot pi slash agent slash settings dot JSON”** to insert `open @~/.pi/agent/settings.json`. The shorthand follows Pi’s configured agent directory; the explicit home path always means `~`.

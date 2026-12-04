@@ -137,7 +137,7 @@ for (const platform of ['linux', 'darwin']) for (const scenario of ['review', 'c
 				pendingSignal = req.signal;
 				await new Promise(resolve => { finishRequest = resolve; });
 			}
-			return scenario === 'error' ? new Response('', { status: 403 }) : Response.json({ text: calls === 1 ? 'Read speech dot pcm.' : 'Keep talking.' });
+			return scenario === 'error' ? new Response('', { status: 403 }) : Response.json({ text: calls === 1 ? 'Number one, read speech dot pcm.' : 'Two, keep talking.' });
 		});
 		let toggle, command, input;
 		const hooks = {}, inserts = [], errors = [], statuses = [];
@@ -171,7 +171,7 @@ for (const platform of ['linux', 'darwin']) for (const scenario of ['review', 'c
 		}
 		await done;
 		assert.equal(input, undefined, 'Escape must revert to normal after dictation');
-		assert.deepEqual(inserts, scenario === 'review' || scenario === 'escape-live' ? ['Read @speech.pcm.'] : scenario === 'live' ? ['Read @speech.pcm.', ' Keep talking.'] : []);
+		assert.deepEqual(inserts, scenario === 'review' || scenario === 'escape-live' ? ['1. read @speech.pcm.'] : scenario === 'live' ? ['1. read @speech.pcm.', '\n2. keep talking.'] : []);
 		assert.equal(statuses.at(-1), undefined);
 		if (scenario === 'error') assert.match(errors[0], /HTTP 403/);
 		else assert.deepEqual(errors, []);

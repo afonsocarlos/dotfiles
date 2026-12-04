@@ -5,6 +5,7 @@ import { backends, type Backend } from './providers.ts';
 import { liveDetector } from './vad.ts';
 import { fileReferences } from './references.ts';
 import { recorderFor } from './recorder.ts';
+import { numberedListFormatter } from './lists.ts';
 
 const help = '/dictation review | live | model | cancel';
 const clean = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').trim();
@@ -32,6 +33,7 @@ export default function dictation(pi: ExtensionAPI) {
         const { signal } = control;
         const live = mode === 'live';
         const references = fileReferences(ctx.cwd);
+        const format = numberedListFormatter();
         const recorder = recorderFor(process.platform);
         const mic = spawn(recorder.command, recorder.args, {
             stdio: ['ignore', 'pipe', 'pipe'],
@@ -60,8 +62,8 @@ export default function dictation(pi: ExtensionAPI) {
                 if (signal.aborted || !text) return;
                 const resolved = await references(text);
                 if (signal.aborted) return;
-                if (live) ctx.ui.pasteToEditor((transcript ? ' ' : '') + resolved);
-                transcript = resolved;
+                transcript = format(resolved);
+                if (live) ctx.ui.pasteToEditor(transcript);
             }).catch(err => { failure = err; kill(); });
         }, isSpeech);
         try {
