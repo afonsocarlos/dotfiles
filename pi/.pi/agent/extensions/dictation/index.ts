@@ -4,6 +4,7 @@ import { maxSeconds, Phrases, wav } from './audio.ts';
 import { backends, type Backend } from './providers.ts';
 import { liveDetector } from './vad.ts';
 import { fileReferences } from './references.ts';
+import { recorderFor } from './recorder.ts';
 
 const help = '/dictation review | live | model | cancel';
 const clean = (text: string) => text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').trim();
@@ -31,7 +32,8 @@ export default function dictation(pi: ExtensionAPI) {
         const { signal } = control;
         const live = mode === 'live';
         const references = fileReferences(ctx.cwd);
-        const mic = spawn('pw-record', ['--raw', '--rate', '16000', '--channels', '1', '--format', 's16', '-'], {
+        const recorder = recorderFor(process.platform);
+        const mic = spawn(recorder.command, recorder.args, {
             stdio: ['ignore', 'pipe', 'pipe'],
         });
         let stopping = false;
@@ -65,7 +67,7 @@ export default function dictation(pi: ExtensionAPI) {
         try {
             ctx.ui.setStatus('dictation', `● ${mode} · ${backend.label} · Alt+Space to stop`);
             await new Promise<void>((resolve, reject) => {
-                mic.on('error', err => reject(new Error(`Cannot record: ${err.message}. Install pipewire-audio (pw-record).`)));
+                mic.on('error', err => reject(new Error(`Cannot record: ${err.message}. ${recorder.installHint}`)));
                 mic.stdout.on('data', data => {
                     if (signal.aborted || failure) return;
                     receivedAudio ||= data.length > 0;
@@ -73,9 +75,8 @@ export default function dictation(pi: ExtensionAPI) {
                 });
                 mic.on('close', (code, sig) => {
                     if (failure) reject(failure);
-                    // pw-record 1.6 exits 1 after SIGINT on a working capture (no drain).
-                    else if (stopping && (code === 0 || sig === 'SIGINT' || (code === 1 && receivedAudio && !diagnostic.trim()))) resolve();
-                    else reject(new Error(`Microphone stopped (${sig ?? code}). Check PipeWire's default input. ${clean(diagnostic)}`));
+                    else if (stopping && (code === 0 || sig === 'SIGINT' || recorder.interrupted(code, receivedAudio, diagnostic))) resolve();
+                    else reject(new Error(`${recorder.command} stopped (${sig ?? code}). ${recorder.inputHint} ${clean(diagnostic)}`));
                 });
             });
             phrases.finish();

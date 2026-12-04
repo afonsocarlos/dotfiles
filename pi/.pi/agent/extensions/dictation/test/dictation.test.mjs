@@ -8,6 +8,7 @@ import dictation from '../index.ts';
 import { Phrases, wav } from '../audio.ts';
 import { backends } from '../providers.ts';
 import { liveDetector } from '../vad.ts';
+import { recorderFor } from '../recorder.ts';
 
 const codex = { provider: 'openai-codex', baseUrl: 'https://chatgpt.com/backend-api' };
 const openai = { provider: 'openai', baseUrl: 'https://api.openai.com/v1' };
@@ -102,16 +103,32 @@ async function waitFor(predicate) {
 	assert.fail('timed out waiting for recorder');
 }
 
-for (const scenario of ['review', 'cancel', 'live', 'shutdown', 'error']) {
-	test(`shortcut workflow: ${scenario}`, async t => {
+test('macOS captures only default AVFoundation audio as mono s16le at 16 kHz', () => {
+	const mac = recorderFor('darwin');
+	assert.equal(mac.command, 'ffmpeg');
+	assert.match(mac.args.join(' '), /-f avfoundation -i :default -ac 1 -ar 16000 -c:a pcm_s16le -f s16le .*pipe:1$/);
+	assert.equal(mac.interrupted(255, false, 'device failed'), false);
+	assert.equal(mac.interrupted(1, true, ''), false);
+	assert.throws(() => recorderFor('win32'), /not supported/);
+});
+
+for (const platform of ['linux', 'darwin']) for (const scenario of ['review', 'cancel', 'live', 'shutdown', 'error']) {
+	test(`shortcut workflow: ${platform} ${scenario}`, async t => {
 		const dir = mkdtempSync(join(tmpdir(), 'pi-test-mic-'));
 		const path = process.env.PATH;
-		process.env.PATH = `${dir}:${path}`;
-		t.after(() => { process.env.PATH = path; rmSync(dir, { recursive: true, force: true }); });
+		const host = Object.getOwnPropertyDescriptor(process, 'platform');
+		Object.defineProperty(process, 'platform', { ...host, value: platform });
+		process.env.PATH = dir; // Never fall back to a real microphone during a test.
+		t.after(() => {
+			Object.defineProperty(process, 'platform', host);
+			process.env.PATH = path;
+			rmSync(dir, { recursive: true, force: true });
+		});
 		const ready = join(dir, 'ready');
 		const fixture = join(dir, 'speech.pcm');
 		writeFileSync(fixture, Buffer.concat([voiced(800), Buffer.alloc(64000), voiced(600)]));
-		writeFileSync(join(dir, 'pw-record'), `#!${process.execPath}\nprocess.on('SIGINT', () => process.exit(${scenario === 'review' || scenario === 'live' ? 1 : 0}));\nprocess.stdout.write(require('node:fs').readFileSync(${JSON.stringify(fixture)}), () => require('node:fs').writeFileSync(${JSON.stringify(ready)}, ''));\nsetInterval(() => {}, 1000);\n`, { mode: 0o700 });
+		const interruptedExit = platform === 'darwin' ? 255 : 1;
+		writeFileSync(join(dir, platform === 'darwin' ? 'ffmpeg' : 'pw-record'), `#!${process.execPath}\nprocess.on('SIGINT', () => process.exit(${interruptedExit}));\nprocess.stdout.write(require('node:fs').readFileSync(${JSON.stringify(fixture)}), () => require('node:fs').writeFileSync(${JSON.stringify(ready)}, ''));\nsetInterval(() => {}, 1000);\n`, { mode: 0o700 });
 		let calls = 0;
 		t.mock.method(globalThis, 'fetch', async () => { calls++; return scenario === 'error' ? new Response('', { status: 403 }) : Response.json({ text: calls === 1 ? 'Read speech dot pcm.' : 'Keep talking.' }); });
 		let toggle, command;

@@ -1,4 +1,4 @@
-// pw-record supplies mono signed 16-bit little-endian PCM at 16 kHz.
+// All capture backends supply mono signed 16-bit little-endian PCM at 16 kHz.
 const rate = 16_000;
 const bytesPerSecond = rate * 2;
 const liveFrame = bytesPerSecond / 50; // 20 ms

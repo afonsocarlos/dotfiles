@@ -27,7 +27,12 @@ Only the clip and, for Gemini, a transcription instruction go to the selected se
 
 ## Install / verify
 
-Requires Pi 1.8 and Linux with PipeWire’s `pw-record` (`pipewire-audio` on Arch) on the machine **running Pi**. From the dotfiles root, run `stow pi` and `npm ci --prefix pi/.pi/agent/extensions/dictation` (the local speech detector is required for Live only). Then `/reload` or restart Pi. These dotfiles move Pi’s session-rename shortcut to **Alt+R**.
+Requires Pi 1.8. Dictation automatically selects a capture backend on the machine **running Pi**:
+
+- **macOS:** Install FFmpeg (`brew install ffmpeg`). Pi uses FFmpeg’s **AVFoundation** input to stream the default microphone, not the camera or system playback. On first use, allow microphone access for the terminal app hosting Pi. If denied, enable it under **System Settings → Privacy & Security → Microphone** and relaunch the terminal. The shortcut is **Option+Space**; configure your terminal to send Option as Alt/Meta if it inserts a nonbreaking space instead.
+- **Linux:** Install PipeWire’s `pw-record` (`pipewire-audio` on Arch). Pi uses the default PipeWire input.
+
+From the dotfiles root, run `stow pi` and `npm ci --prefix pi/.pi/agent/extensions/dictation` (the local speech detector is required for Live only). Then `/reload` or restart Pi. These dotfiles move Pi’s session-rename shortcut to **Alt+R**.
 
 Offline tests (Node 24+; mock microphone and providers, no credentials needed):
 
