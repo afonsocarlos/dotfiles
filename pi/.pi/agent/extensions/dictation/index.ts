@@ -45,7 +45,7 @@ export default function dictation(pi: ExtensionAPI) {
         stop = () => {
             stopping = true;
             stop = undefined;
-            ctx.ui.setStatus('dictation', 'Finishing dictation… Alt+Space cancels');
+            ctx.ui.setStatus('dictation', 'Finishing dictation… Esc to cancel');
             mic.kill('SIGINT');
         };
         const deadline = setTimeout(() => stop?.(), maxSeconds * 1000);
@@ -65,7 +65,7 @@ export default function dictation(pi: ExtensionAPI) {
             }).catch(err => { failure = err; kill(); });
         }, isSpeech);
         try {
-            ctx.ui.setStatus('dictation', `● ${mode} · ${backend.label} · Alt+Space to stop`);
+            ctx.ui.setStatus('dictation', `● ${mode} · ${backend.label} · Alt+Space to stop · Esc to cancel`);
             await new Promise<void>((resolve, reject) => {
                 mic.on('error', err => reject(new Error(`Cannot record: ${err.message}. ${recorder.installHint}`)));
                 mic.stdout.on('data', data => {
@@ -100,6 +100,14 @@ export default function dictation(pi: ExtensionAPI) {
         try {
             const backend = await choose(ctx, modelOnly, control.signal);
             if (!backend || modelOnly || control.signal.aborted) return;
+            // Only intercept a standalone Escape (legacy, CSI-u press, or xterm
+            // modifyOtherKeys), never an Alt key or arrow with an Escape prefix.
+            const unsubscribe = ctx.ui.onTerminalInput(data => {
+                if (!/^(?:\x1b|\x1b\[27(?:;1(?::1)?)?u|\x1b\[27;1;27~)$/.test(data)) return;
+                control.abort();
+                return { consume: true };
+            });
+            control.signal.addEventListener('abort', unsubscribe, { once: true });
             const detector = mode === 'live' ? await liveDetector() : undefined;
             try {
                 if (!control.signal.aborted) await record(ctx, backend, control, detector?.isSpeech);

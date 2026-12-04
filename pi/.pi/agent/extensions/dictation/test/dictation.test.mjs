@@ -112,7 +112,7 @@ test('macOS captures only default AVFoundation audio as mono s16le at 16 kHz', (
 	assert.throws(() => recorderFor('win32'), /not supported/);
 });
 
-for (const platform of ['linux', 'darwin']) for (const scenario of ['review', 'cancel', 'live', 'shutdown', 'error']) {
+for (const platform of ['linux', 'darwin']) for (const scenario of ['review', 'cancel', 'escape', 'escape-pending', 'escape-live', 'live', 'shutdown', 'error']) {
 	test(`shortcut workflow: ${platform} ${scenario}`, async t => {
 		const dir = mkdtempSync(join(tmpdir(), 'pi-test-mic-'));
 		const path = process.env.PATH;
@@ -130,27 +130,48 @@ for (const platform of ['linux', 'darwin']) for (const scenario of ['review', 'c
 		const interruptedExit = platform === 'darwin' ? 255 : 1;
 		writeFileSync(join(dir, platform === 'darwin' ? 'ffmpeg' : 'pw-record'), `#!${process.execPath}\nprocess.on('SIGINT', () => process.exit(${interruptedExit}));\nprocess.stdout.write(require('node:fs').readFileSync(${JSON.stringify(fixture)}), () => require('node:fs').writeFileSync(${JSON.stringify(ready)}, ''));\nsetInterval(() => {}, 1000);\n`, { mode: 0o700 });
 		let calls = 0;
-		t.mock.method(globalThis, 'fetch', async () => { calls++; return scenario === 'error' ? new Response('', { status: 403 }) : Response.json({ text: calls === 1 ? 'Read speech dot pcm.' : 'Keep talking.' }); });
-		let toggle, command;
+		let finishRequest, pendingSignal;
+		t.mock.method(globalThis, 'fetch', async (_, req) => {
+			calls++;
+			if (scenario === 'escape-pending') {
+				pendingSignal = req.signal;
+				await new Promise(resolve => { finishRequest = resolve; });
+			}
+			return scenario === 'error' ? new Response('', { status: 403 }) : Response.json({ text: calls === 1 ? 'Read speech dot pcm.' : 'Keep talking.' });
+		});
+		let toggle, command, input;
 		const hooks = {}, inserts = [], errors = [], statuses = [];
 		dictation({ registerShortcut: (k, opts) => { assert.equal(k, 'alt+space'); toggle = opts.handler; },
 			registerCommand: (_, opts) => command = opts.handler, on: (name, cb) => hooks[name] = cb });
 		const ctx = { mode: 'tui', cwd: dir, model: codex, modelRegistry: registry, ui: {
 			setStatus: (_, status) => statuses.push(status), notify: (msg, level) => { if (level === 'error') errors.push(msg); },
+			onTerminalInput: fn => { input = fn; return () => { input = undefined; }; },
 			pasteToEditor: text => inserts.push(text),
 			editor: () => assert.fail('dictation must not open a confirmation dialog'),
 		} };
-		if (scenario === 'live') await command('live', ctx);
+		const live = scenario === 'live' || scenario === 'escape-live';
+		if (live) await command('live', ctx);
 		const done = toggle(ctx);
 		t.after(() => hooks.session_shutdown({}, ctx));
 		await waitFor(() => existsSync(ready));
-		if (scenario === 'live') await waitFor(() => inserts.length > 0);
+		assert.equal(input('\x1b[A'), undefined, 'arrow keys should pass through');
+		if (live) await waitFor(() => inserts.length > 0);
 		else assert.equal(calls, 0, 'review must not upload until stopped');
 		if (scenario === 'shutdown') hooks.session_shutdown({}, ctx);
 		else if (scenario === 'cancel') await command('cancel', ctx);
-		else await toggle(ctx);
+		else if (scenario === 'escape' || scenario === 'escape-live') assert.deepEqual(input('\x1b'), { consume: true });
+		else {
+			await toggle(ctx);
+			if (scenario === 'escape-pending') {
+				await waitFor(() => finishRequest);
+				assert.deepEqual(input('\x1b[27u'), { consume: true });
+				assert.ok(pendingSignal.aborted);
+				finishRequest(); // Even a late provider response is discarded.
+			}
+		}
 		await done;
-		assert.deepEqual(inserts, scenario === 'review' ? ['Read @speech.pcm.'] : scenario === 'live' ? ['Read @speech.pcm.', ' Keep talking.'] : []);
+		assert.equal(input, undefined, 'Escape must revert to normal after dictation');
+		assert.deepEqual(inserts, scenario === 'review' || scenario === 'escape-live' ? ['Read @speech.pcm.'] : scenario === 'live' ? ['Read @speech.pcm.', ' Keep talking.'] : []);
 		assert.equal(statuses.at(-1), undefined);
 		if (scenario === 'error') assert.match(errors[0], /HTTP 403/);
 		else assert.deepEqual(errors, []);

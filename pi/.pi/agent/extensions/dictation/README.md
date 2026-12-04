@@ -5,7 +5,7 @@ In Pi’s prompt, press **Alt+Space** to start the default microphone and **Alt+
 - **Review** (default): record one clip. When you stop, its transcript is inserted at the prompt cursor without a confirmation dialog. Edit it there before submitting.
 - **`/dictation live`**: paste successive phrases at the current cursor while recording. A local WebRTC voice activity detector gates uploads and keeps a short lead-in so the start of a word isn't clipped. Brief hesitations stay in the same clip for context; a longer pause (about a second) or stopping delivers the phrase. Long phrases split at shorter pauses or, at the latest, after 24 seconds. This is phrase-by-phrase rather than word-by-word streaming.
 - **`/dictation review`** switches back. **`/dictation model`** picks a destination for this session. By default the extension follows the active provider, not the active chat model. It asks before using a different provider.
-- **`/dictation cancel`** stops capture and pending work. During transcription you can also press **Alt+Space** to cancel. Already inserted live text remains editable.
+- **Esc** (or **`/dictation cancel`**) cancels recording or pending transcription without inserting anything further. Text already inserted in Live stays editable. Outside dictation, Esc keeps its normal Pi behavior.
 
 ## Dictating file references
 
