@@ -1,0 +1,18 @@
+{
+  "lastChangelogVersion": "1.10.0",
+  "theme": "dark",
+  "defaultThinkingLevel": "high",
+  "defaultProvider": "github-copilot",
+  "defaultModel": "gpt-6-luna",
+  "defaultTools": [
+    "+codemode"
+  ],
+  "hideThinkingBlock": false,
+  "packages": [
+    "npm:pi-web-search",
+    "npm:@eko24ive/pi-ask"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:@eko24ive/pi-ask\",\"scope\":\"user\"}": "1.2.0"
+  }
+}
