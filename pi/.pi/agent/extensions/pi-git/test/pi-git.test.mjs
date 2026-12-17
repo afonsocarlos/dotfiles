@@ -55,12 +55,19 @@ function fixture(options = {}) {
       }
     },
   };
+  const luna = { provider: 'github-copilot', id: 'gpt-6-luna' };
   const ctx = {
-    cwd: '/repo/subdir', model: {}, waitForIdle: async () => {},
+    cwd: '/repo/subdir', model: { provider: 'github-copilot', id: 'gpt-6.3-astra' }, waitForIdle: async () => {},
     ui: { notify: message => notices.push(message) },
     modelRegistry: {
-      async complete(_, prompt) {
+      getAvailable() {
+        const others = [ctx.model, { provider: 'another-provider', id: luna.id }];
+        return options.unavailable ? others : [...others, luna];
+      },
+      async complete(model, prompt) {
         prompts.push(prompt);
+        assert.equal(model, luna);
+        if (options.networkError) throw new Error('Offline');
         if (options.changed) tree = 'changed';
         if (options.moved) head = 'new head';
         if (options.cancel) controller.abort();
@@ -94,6 +101,24 @@ for (const mode of ['', '--all', '--update']) {
     assert.equal(data.previousMessage, 'fix: correct tax\n\nRefs: #42');
     assert.equal(data.patch, '+staged hunk');
     assert.match(prompts[0].systemPrompt, /combined result/);
+  });
+}
+
+for (const command of ['commit', 'amend']) {
+  test(`/${command} stops before staging if Copilot Luna is unavailable`, async () => {
+    const { run, calls, prompts } = fixture({ unavailable: true });
+    await assert.rejects(run('--all', command), /requires github-copilot\/gpt-6-luna/);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(prompts, []);
+  });
+
+  test(`/${command} never falls back if Luna fails`, async () => {
+    for (const options of [{ networkError: true }, { reason: 'error' }]) {
+      const { run, calls, prompts } = fixture(options);
+      await assert.rejects(run('', command), /github-copilot\/gpt-6-luna/);
+      assert.equal(prompts.length, 1);
+      assert.equal(calls.some(([cmd]) => cmd === 'commit'), false);
+    }
   });
 }
 
